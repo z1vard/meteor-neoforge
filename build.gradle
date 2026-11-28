@@ -1,0 +1,118 @@
+plugins {
+	id 'java'
+	id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = "${project.mod_version}-neoforge"
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+	withSourcesJar()
+}
+
+repositories {
+	maven {
+		name = "meteor-maven"
+		url = "https://maven.meteordev.org/releases"
+	}
+	maven {
+		name = "meteor-maven-snapshots"
+		url = "https://maven.meteordev.org/snapshots"
+	}
+	mavenCentral()
+}
+
+neoForge {
+	version = project.neoforge_version
+	validateAccessTransformers = true
+
+	runs {
+		client {
+			client()
+		}
+	}
+
+	mods {
+		"meteorclient" {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+// Baritone is an optional integration. It is only needed to compile the
+// baritone.api calls; it is never bundled into the mod jar and is not part of
+// this repository. The official NeoForge release is compiled against Mojang
+// mappings, so it can be used as a plain compile-only dependency.
+// Source: https://github.com/cabaletta/baritone (LGPL-3.0)
+def baritoneVersion = project.property('baritone_version')
+def baritoneJarName = "baritone-unoptimized-neoforge-${baritoneVersion}.jar"
+def baritoneJar = layout.projectDirectory.file("libs/${baritoneJarName}")
+def baritoneUrl = "https://github.com/cabaletta/baritone/releases/download/v${baritoneVersion}/${baritoneJarName}"
+// The unoptimized build is the only release variant that keeps the internal
+// class names Meteor hooks into (ComeCommand for `/come` + Freecam).
+def baritoneSha256 = '538161c3dbca9f5c3102eb7ac3cf39b84492e71c900b0e3a94ab216ee36816a3'
+
+tasks.register('downloadBaritone') {
+	description = 'Downloads the pinned Baritone release used for compilation (optional integration).'
+	outputs.file(baritoneJar)
+
+	doLast {
+		def target = baritoneJar.asFile
+		if (target.exists()) return
+
+		logger.lifecycle("Downloading Baritone ${baritoneVersion} from ${baritoneUrl}")
+		target.parentFile.mkdirs()
+		new URL(baritoneUrl).withInputStream { input ->
+			target.withOutputStream { output -> output << input }
+		}
+
+		def digest = java.security.MessageDigest.getInstance('SHA-256')
+		target.withInputStream { input -> digest.update(input.bytes) }
+		def actual = digest.digest().encodeHex().toString()
+		if (!actual.equalsIgnoreCase(baritoneSha256)) {
+			target.delete()
+			throw new GradleException("Baritone checksum mismatch: expected ${baritoneSha256}, got ${actual}")
+		}
+	}
+}
+
+dependencies {
+	// Optional integration only, never shipped and never committed.
+	compileOnly files(baritoneJar)
+
+	// Libraries bundled into the mod jar (Fabric version shadowed these)
+	implementation "meteordevelopment:orbit:${project.orbit_version}"
+	implementation "meteordevelopment:starscript:${project.starscript_version}"
+	implementation "meteordevelopment:discord-ipc:${project.discordipc_version}"
+	implementation "org.reflections:reflections:${project.reflections_version}"
+	implementation "io.netty:netty-handler-proxy:${project.netty_version}"
+	implementation "io.netty:netty-codec-socks:${project.netty_version}"
+	implementation "de.florianmichael:WaybackAuthLib:${project.waybackauthlib_version}"
+
+	jarJar "meteordevelopment:orbit:${project.orbit_version}"
+	jarJar "meteordevelopment:starscript:${project.starscript_version}"
+	jarJar "meteordevelopment:discord-ipc:${project.discordipc_version}"
+	jarJar "org.reflections:reflections:${project.reflections_version}"
+	jarJar "io.netty:netty-handler-proxy:${project.netty_version}"
+	jarJar "io.netty:netty-codec-socks:${project.netty_version}"
+	jarJar "de.florianmichael:WaybackAuthLib:${project.waybackauthlib_version}"
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+	dependsOn 'downloadBaritone'
+}
+
+jar {
+	from('LICENSE') {
+		rename { "LICENSE-${project.archives_base_name}.txt" }
+	}
+}

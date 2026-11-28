@@ -1,0 +1,38 @@
+# Build output
+build/
+out/
+bin/
+
+# Gradle
+.gradle/
+gradle-app.setting
+!gradle/wrapper/gradle-wrapper.jar
+
+# Minecraft run directories
+run/
+runs/
+
+# Local compile-only dependencies (Baritone is downloaded by Gradle, never committed)
+libs/*.jar
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+
+# Misc
+*.log
+crash-reports/
+hs_err_pid*
+*.hprof
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

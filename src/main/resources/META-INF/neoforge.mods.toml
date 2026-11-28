@@ -1,0 +1,32 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0"
+issueTrackerURL = "https://github.com/MeteorDevelopment/meteor-client/issues"
+
+[[mods]]
+modId = "meteorclient"
+version = "0.5.8"
+displayName = "Meteor Client"
+authors = "MineGame159, squidoodly, seasnail"
+description = '''Based utility mod. Unofficial NeoForge port of Meteor Client for Minecraft 1.21.1.'''
+logoFile = "assets/meteor-client/icon.png"
+
+[[dependencies.meteorclient]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.meteorclient]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[mixins]]
+config = "meteor-client.mixins.json"
+
+[[mixins]]
+config = "meteor-client-baritone.mixins.json"

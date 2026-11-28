@@ -1,0 +1,81 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development.
+ */
+
+package meteordevelopment.meteorclient.systems.modules.world;
+
+//Created by squidoodly 16/07/2020
+
+import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.settings.BoolSetting;
+import meteordevelopment.meteorclient.settings.EntityTypeListSetting;
+import meteordevelopment.meteorclient.settings.Setting;
+import meteordevelopment.meteorclient.settings.SettingGroup;
+import meteordevelopment.meteorclient.systems.modules.Categories;
+import meteordevelopment.meteorclient.systems.modules.Module;
+import meteordevelopment.meteorclient.utils.entity.EntityUtils;
+import meteordevelopment.meteorclient.utils.player.PlayerUtils;
+import meteordevelopment.meteorclient.utils.player.Rotations;
+import meteordevelopment.orbit.EventHandler;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Saddleable;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.horse.Llama;
+import net.minecraft.world.entity.animal.horse.SkeletonHorse;
+import net.minecraft.world.entity.animal.horse.ZombieHorse;
+import net.minecraft.world.entity.monster.Strider;
+import net.minecraft.world.item.SpawnEggItem;
+import java.util.Set;
+
+public class AutoMount extends Module {
+    private final SettingGroup sgGeneral = settings.getDefaultGroup();
+
+    private final Setting<Boolean> checkSaddle = sgGeneral.add(new BoolSetting.Builder()
+        .name("check-saddle")
+        .description("Checks if the entity contains a saddle before mounting.")
+        .defaultValue(false)
+        .build()
+    );
+
+    private final Setting<Boolean> rotate = sgGeneral.add(new BoolSetting.Builder()
+        .name("rotate")
+        .description("Faces the entity you mount.")
+        .defaultValue(true)
+        .build()
+    );
+
+    private final Setting<Set<EntityType<?>>> entities = sgGeneral.add(new EntityTypeListSetting.Builder()
+        .name("entities")
+        .description("Rideable entities.")
+        .filter(EntityUtils::isRideable)
+        .build()
+    );
+
+    public AutoMount() {
+        super(Categories.World, "auto-mount", "Automatically mounts entities.");
+    }
+
+    @EventHandler
+    private void onTick(TickEvent.Pre event) {
+        if (mc.player.isPassenger()) return;
+        if (mc.player.isShiftKeyDown()) return;
+        if (mc.player.getMainHandItem().getItem() instanceof SpawnEggItem) return;
+
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!entities.get().contains(entity.getType())) continue;
+            if (!PlayerUtils.isWithin(entity, 4)) continue;
+            if ((entity instanceof Pig || entity instanceof SkeletonHorse || entity instanceof Strider || entity instanceof ZombieHorse) && !((Saddleable) entity).isSaddled()) continue;
+            if (!(entity instanceof Llama) && entity instanceof Saddleable saddleable && checkSaddle.get() && !saddleable.isSaddled()) continue;
+            interact(entity);
+            return;
+        }
+    }
+
+    private void interact(Entity entity) {
+        if (rotate.get()) Rotations.rotate(Rotations.getYaw(entity), Rotations.getPitch(entity), -100, () -> mc.gameMode.interact(mc.player, entity, InteractionHand.MAIN_HAND));
+        else mc.gameMode.interact(mc.player, entity, InteractionHand.MAIN_HAND);
+    }
+}

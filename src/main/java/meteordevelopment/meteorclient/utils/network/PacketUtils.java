@@ -1,0 +1,601 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client/).
+ * Copyright (c) Meteor Development.
+ */
+
+package meteordevelopment.meteorclient.utils.network;
+
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Lifecycle;
+import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import meteordevelopment.meteorclient.MeteorClient;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
+import org.jetbrains.annotations.NotNull;
+import java.util.*;
+import java.util.stream.Stream;
+
+public class PacketUtils {
+    public static final Registry<Class<? extends Packet<?>>> REGISTRY = new PacketRegistry();
+
+    private static final Map<Class<? extends Packet<?>>, String> S2C_PACKETS = new Reference2ObjectOpenHashMap<>();
+    private static final Map<Class<? extends Packet<?>>, String> C2S_PACKETS = new Reference2ObjectOpenHashMap<>();
+
+    private static final Map<String, Class<? extends Packet<?>>> S2C_PACKETS_R = new Object2ReferenceOpenHashMap<>();
+    private static final Map<String, Class<? extends Packet<?>>> C2S_PACKETS_R = new Object2ReferenceOpenHashMap<>();
+
+    static {
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundClientCommandPacket.class, "ClientStatusC2SPacket");
+        C2S_PACKETS_R.put("ClientStatusC2SPacket", net.minecraft.network.protocol.game.ServerboundClientCommandPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundUseItemPacket.class, "PlayerInteractItemC2SPacket");
+        C2S_PACKETS_R.put("PlayerInteractItemC2SPacket", net.minecraft.network.protocol.game.ServerboundUseItemPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket.class, "EnterConfigurationC2SPacket");
+        C2S_PACKETS_R.put("EnterConfigurationC2SPacket", net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.class, "PlayerActionC2SPacket");
+        C2S_PACKETS_R.put("PlayerActionC2SPacket", net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSelectTradePacket.class, "SelectMerchantTradeC2SPacket");
+        C2S_PACKETS_R.put("SelectMerchantTradeC2SPacket", net.minecraft.network.protocol.game.ServerboundSelectTradePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChatCommandPacket.class, "CommandExecutionC2SPacket");
+        C2S_PACKETS_R.put("CommandExecutionC2SPacket", net.minecraft.network.protocol.game.ServerboundChatCommandPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundRenameItemPacket.class, "RenameItemC2SPacket");
+        C2S_PACKETS_R.put("RenameItemC2SPacket", net.minecraft.network.protocol.game.ServerboundRenameItemPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.login.ServerboundHelloPacket.class, "LoginHelloC2SPacket");
+        C2S_PACKETS_R.put("LoginHelloC2SPacket", net.minecraft.network.protocol.login.ServerboundHelloPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundUseItemOnPacket.class, "PlayerInteractBlockC2SPacket");
+        C2S_PACKETS_R.put("PlayerInteractBlockC2SPacket", net.minecraft.network.protocol.game.ServerboundUseItemOnPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket.class, "QueryBlockNbtC2SPacket");
+        C2S_PACKETS_R.put("QueryBlockNbtC2SPacket", net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundInteractPacket.class, "PlayerInteractEntityC2SPacket");
+        C2S_PACKETS_R.put("PlayerInteractEntityC2SPacket", net.minecraft.network.protocol.game.ServerboundInteractPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket.class, "RequestCommandCompletionsC2SPacket");
+        C2S_PACKETS_R.put("RequestCommandCompletionsC2SPacket", net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket.class, "UpdatePlayerAbilitiesC2SPacket");
+        C2S_PACKETS_R.put("UpdatePlayerAbilitiesC2SPacket", net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket.class, "AcknowledgeReconfigurationC2SPacket");
+        C2S_PACKETS_R.put("AcknowledgeReconfigurationC2SPacket", net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.status.ServerboundStatusRequestPacket.class, "QueryRequestC2SPacket");
+        C2S_PACKETS_R.put("QueryRequestC2SPacket", net.minecraft.network.protocol.status.ServerboundStatusRequestPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetCommandBlockPacket.class, "UpdateCommandBlockC2SPacket");
+        C2S_PACKETS_R.put("UpdateCommandBlockC2SPacket", net.minecraft.network.protocol.game.ServerboundSetCommandBlockPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSwingPacket.class, "HandSwingC2SPacket");
+        C2S_PACKETS_R.put("HandSwingC2SPacket", net.minecraft.network.protocol.game.ServerboundSwingPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSeenAdvancementsPacket.class, "AdvancementTabC2SPacket");
+        C2S_PACKETS_R.put("AdvancementTabC2SPacket", net.minecraft.network.protocol.game.ServerboundSeenAdvancementsPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundContainerClickPacket.class, "ClickSlotC2SPacket");
+        C2S_PACKETS_R.put("ClickSlotC2SPacket", net.minecraft.network.protocol.game.ServerboundContainerClickPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket.class, "AcknowledgeChunksC2SPacket");
+        C2S_PACKETS_R.put("AcknowledgeChunksC2SPacket", net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundTeleportToEntityPacket.class, "SpectatorTeleportC2SPacket");
+        C2S_PACKETS_R.put("SpectatorTeleportC2SPacket", net.minecraft.network.protocol.game.ServerboundTeleportToEntityPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.login.ServerboundKeyPacket.class, "LoginKeyC2SPacket");
+        C2S_PACKETS_R.put("LoginKeyC2SPacket", net.minecraft.network.protocol.login.ServerboundKeyPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundLockDifficultyPacket.class, "UpdateDifficultyLockC2SPacket");
+        C2S_PACKETS_R.put("UpdateDifficultyLockC2SPacket", net.minecraft.network.protocol.game.ServerboundLockDifficultyPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundJigsawGeneratePacket.class, "JigsawGeneratingC2SPacket");
+        C2S_PACKETS_R.put("JigsawGeneratingC2SPacket", net.minecraft.network.protocol.game.ServerboundJigsawGeneratePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundEntityTagQueryPacket.class, "QueryEntityNbtC2SPacket");
+        C2S_PACKETS_R.put("QueryEntityNbtC2SPacket", net.minecraft.network.protocol.game.ServerboundEntityTagQueryPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket.class, "UpdateSelectedSlotC2SPacket");
+        C2S_PACKETS_R.put("UpdateSelectedSlotC2SPacket", net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundRecipeBookChangeSettingsPacket.class, "RecipeCategoryOptionsC2SPacket");
+        C2S_PACKETS_R.put("RecipeCategoryOptionsC2SPacket", net.minecraft.network.protocol.game.ServerboundRecipeBookChangeSettingsPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.common.ServerboundResourcePackPacket.class, "ResourcePackStatusC2SPacket");
+        C2S_PACKETS_R.put("ResourcePackStatusC2SPacket", net.minecraft.network.protocol.common.ServerboundResourcePackPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.class, "PlayerMoveC2SPacket");
+        C2S_PACKETS_R.put("PlayerMoveC2SPacket", net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.common.ServerboundClientInformationPacket.class, "ClientOptionsC2SPacket");
+        C2S_PACKETS_R.put("ClientOptionsC2SPacket", net.minecraft.network.protocol.common.ServerboundClientInformationPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket.class, "CustomPayloadC2SPacket");
+        C2S_PACKETS_R.put("CustomPayloadC2SPacket", net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPickItemPacket.class, "PickFromInventoryC2SPacket");
+        C2S_PACKETS_R.put("PickFromInventoryC2SPacket", net.minecraft.network.protocol.game.ServerboundPickItemPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChatSessionUpdatePacket.class, "PlayerSessionC2SPacket");
+        C2S_PACKETS_R.put("PlayerSessionC2SPacket", net.minecraft.network.protocol.game.ServerboundChatSessionUpdatePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundContainerClosePacket.class, "CloseHandledScreenC2SPacket");
+        C2S_PACKETS_R.put("CloseHandledScreenC2SPacket", net.minecraft.network.protocol.game.ServerboundContainerClosePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket.class, "ChatCommandSignedC2SPacket");
+        C2S_PACKETS_R.put("ChatCommandSignedC2SPacket", net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.configuration.ServerboundFinishConfigurationPacket.class, "ReadyC2SPacket");
+        C2S_PACKETS_R.put("ReadyC2SPacket", net.minecraft.network.protocol.configuration.ServerboundFinishConfigurationPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket.class, "SlotChangedStateC2SPacket");
+        C2S_PACKETS_R.put("SlotChangedStateC2SPacket", net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPaddleBoatPacket.class, "BoatPaddleStateC2SPacket");
+        C2S_PACKETS_R.put("BoatPaddleStateC2SPacket", net.minecraft.network.protocol.game.ServerboundPaddleBoatPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket.class, "ButtonClickC2SPacket");
+        C2S_PACKETS_R.put("ButtonClickC2SPacket", net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.configuration.ServerboundSelectKnownPacks.class, "SelectKnownPacksC2SPacket");
+        C2S_PACKETS_R.put("SelectKnownPacksC2SPacket", net.minecraft.network.protocol.configuration.ServerboundSelectKnownPacks.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChatPacket.class, "ChatMessageC2SPacket");
+        C2S_PACKETS_R.put("ChatMessageC2SPacket", net.minecraft.network.protocol.game.ServerboundChatPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetBeaconPacket.class, "UpdateBeaconC2SPacket");
+        C2S_PACKETS_R.put("UpdateBeaconC2SPacket", net.minecraft.network.protocol.game.ServerboundSetBeaconPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSignUpdatePacket.class, "UpdateSignC2SPacket");
+        C2S_PACKETS_R.put("UpdateSignC2SPacket", net.minecraft.network.protocol.game.ServerboundSignUpdatePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket.class, "TeleportConfirmC2SPacket");
+        C2S_PACKETS_R.put("TeleportConfirmC2SPacket", net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetStructureBlockPacket.class, "UpdateStructureBlockC2SPacket");
+        C2S_PACKETS_R.put("UpdateStructureBlockC2SPacket", net.minecraft.network.protocol.game.ServerboundSetStructureBlockPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetCommandMinecartPacket.class, "UpdateCommandBlockMinecartC2SPacket");
+        C2S_PACKETS_R.put("UpdateCommandBlockMinecartC2SPacket", net.minecraft.network.protocol.game.ServerboundSetCommandMinecartPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.common.ServerboundPongPacket.class, "CommonPongC2SPacket");
+        C2S_PACKETS_R.put("CommonPongC2SPacket", net.minecraft.network.protocol.common.ServerboundPongPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPlayerInputPacket.class, "PlayerInputC2SPacket");
+        C2S_PACKETS_R.put("PlayerInputC2SPacket", net.minecraft.network.protocol.game.ServerboundPlayerInputPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.class, "ClientCommandC2SPacket");
+        C2S_PACKETS_R.put("ClientCommandC2SPacket", net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetJigsawBlockPacket.class, "UpdateJigsawC2SPacket");
+        C2S_PACKETS_R.put("UpdateJigsawC2SPacket", net.minecraft.network.protocol.game.ServerboundSetJigsawBlockPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.ping.ServerboundPingRequestPacket.class, "QueryPingC2SPacket");
+        C2S_PACKETS_R.put("QueryPingC2SPacket", net.minecraft.network.protocol.ping.ServerboundPingRequestPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket.class, "CookieResponseC2SPacket");
+        C2S_PACKETS_R.put("CookieResponseC2SPacket", net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChatAckPacket.class, "MessageAcknowledgmentC2SPacket");
+        C2S_PACKETS_R.put("MessageAcknowledgmentC2SPacket", net.minecraft.network.protocol.game.ServerboundChatAckPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundDebugSampleSubscriptionPacket.class, "DebugSampleSubscriptionC2SPacket");
+        C2S_PACKETS_R.put("DebugSampleSubscriptionC2SPacket", net.minecraft.network.protocol.game.ServerboundDebugSampleSubscriptionPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.common.ServerboundKeepAlivePacket.class, "KeepAliveC2SPacket");
+        C2S_PACKETS_R.put("KeepAliveC2SPacket", net.minecraft.network.protocol.common.ServerboundKeepAlivePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket.class, "CreativeInventoryActionC2SPacket");
+        C2S_PACKETS_R.put("CreativeInventoryActionC2SPacket", net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket.class, "VehicleMoveC2SPacket");
+        C2S_PACKETS_R.put("VehicleMoveC2SPacket", net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundEditBookPacket.class, "BookUpdateC2SPacket");
+        C2S_PACKETS_R.put("BookUpdateC2SPacket", net.minecraft.network.protocol.game.ServerboundEditBookPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundRecipeBookSeenRecipePacket.class, "RecipeBookDataC2SPacket");
+        C2S_PACKETS_R.put("RecipeBookDataC2SPacket", net.minecraft.network.protocol.game.ServerboundRecipeBookSeenRecipePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.handshake.ClientIntentionPacket.class, "HandshakeC2SPacket");
+        C2S_PACKETS_R.put("HandshakeC2SPacket", net.minecraft.network.protocol.handshake.ClientIntentionPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.login.ServerboundCustomQueryAnswerPacket.class, "LoginQueryResponseC2SPacket");
+        C2S_PACKETS_R.put("LoginQueryResponseC2SPacket", net.minecraft.network.protocol.login.ServerboundCustomQueryAnswerPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket.class, "UpdateDifficultyC2SPacket");
+        C2S_PACKETS_R.put("UpdateDifficultyC2SPacket", net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket.class, "CraftRequestC2SPacket");
+        C2S_PACKETS_R.put("CraftRequestC2SPacket", net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot.class, "PlayerMoveC2SPacket.LookAndOnGround");
+        C2S_PACKETS_R.put("PlayerMoveC2SPacket.LookAndOnGround", net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.StatusOnly.class, "PlayerMoveC2SPacket.OnGroundOnly");
+        C2S_PACKETS_R.put("PlayerMoveC2SPacket.OnGroundOnly", net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.StatusOnly.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.PosRot.class, "PlayerMoveC2SPacket.Full");
+        C2S_PACKETS_R.put("PlayerMoveC2SPacket.Full", net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.PosRot.class);
+        C2S_PACKETS.put(net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos.class, "PlayerMoveC2SPacket.PositionAndOnGround");
+        C2S_PACKETS_R.put("PlayerMoveC2SPacket.PositionAndOnGround", net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos.class);
+
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetBorderSizePacket.class, "WorldBorderSizeChangedS2CPacket");
+        S2C_PACKETS_R.put("WorldBorderSizeChangedS2CPacket", net.minecraft.network.protocol.game.ClientboundSetBorderSizePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundUpdateAdvancementsPacket.class, "AdvancementUpdateS2CPacket");
+        S2C_PACKETS_R.put("AdvancementUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundUpdateAdvancementsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetBorderLerpSizePacket.class, "WorldBorderInterpolateSizeS2CPacket");
+        S2C_PACKETS_R.put("WorldBorderInterpolateSizeS2CPacket", net.minecraft.network.protocol.game.ClientboundSetBorderLerpSizePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket.class, "ChunkLoadDistanceS2CPacket");
+        S2C_PACKETS_R.put("ChunkLoadDistanceS2CPacket", net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket.class, "ItemPickupAnimationS2CPacket");
+        S2C_PACKETS_R.put("ItemPickupAnimationS2CPacket", net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundRespawnPacket.class, "PlayerRespawnS2CPacket");
+        S2C_PACKETS_R.put("PlayerRespawnS2CPacket", net.minecraft.network.protocol.game.ClientboundRespawnPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundTabListPacket.class, "PlayerListHeaderS2CPacket");
+        S2C_PACKETS_R.put("PlayerListHeaderS2CPacket", net.minecraft.network.protocol.game.ClientboundTabListPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundAddEntityPacket.class, "EntitySpawnS2CPacket");
+        S2C_PACKETS_R.put("EntitySpawnS2CPacket", net.minecraft.network.protocol.game.ClientboundAddEntityPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundDeleteChatPacket.class, "RemoveMessageS2CPacket");
+        S2C_PACKETS_R.put("RemoveMessageS2CPacket", net.minecraft.network.protocol.game.ClientboundDeleteChatPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetCameraPacket.class, "SetCameraEntityS2CPacket");
+        S2C_PACKETS_R.put("SetCameraEntityS2CPacket", net.minecraft.network.protocol.game.ClientboundSetCameraPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket.class, "ResourcePackSendS2CPacket");
+        S2C_PACKETS_R.put("ResourcePackSendS2CPacket", net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket.class, "DamageTiltS2CPacket");
+        S2C_PACKETS_R.put("DamageTiltS2CPacket", net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlaceGhostRecipePacket.class, "CraftFailedResponseS2CPacket");
+        S2C_PACKETS_R.put("CraftFailedResponseS2CPacket", net.minecraft.network.protocol.game.ClientboundPlaceGhostRecipePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundAwardStatsPacket.class, "StatisticsS2CPacket");
+        S2C_PACKETS_R.put("StatisticsS2CPacket", net.minecraft.network.protocol.game.ClientboundAwardStatsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.login.ClientboundCustomQueryPacket.class, "LoginQueryRequestS2CPacket");
+        S2C_PACKETS_R.put("LoginQueryRequestS2CPacket", net.minecraft.network.protocol.login.ClientboundCustomQueryPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket.class, "VehicleMoveS2CPacket");
+        S2C_PACKETS_R.put("VehicleMoveS2CPacket", net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket.class, "EntityAttributesS2CPacket");
+        S2C_PACKETS_R.put("EntityAttributesS2CPacket", net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundTickingStepPacket.class, "TickStepS2CPacket");
+        S2C_PACKETS_R.put("TickStepS2CPacket", net.minecraft.network.protocol.game.ClientboundTickingStepPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundStopSoundPacket.class, "StopSoundS2CPacket");
+        S2C_PACKETS_R.put("StopSoundS2CPacket", net.minecraft.network.protocol.game.ClientboundStopSoundPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.class, "ScoreboardObjectiveUpdateS2CPacket");
+        S2C_PACKETS_R.put("ScoreboardObjectiveUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundChunkBatchStartPacket.class, "StartChunkSendS2CPacket");
+        S2C_PACKETS_R.put("StartChunkSendS2CPacket", net.minecraft.network.protocol.game.ClientboundChunkBatchStartPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket.class, "CookieRequestS2CPacket");
+        S2C_PACKETS_R.put("CookieRequestS2CPacket", net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundRotateHeadPacket.class, "EntitySetHeadYawS2CPacket");
+        S2C_PACKETS_R.put("EntitySetHeadYawS2CPacket", net.minecraft.network.protocol.game.ClientboundRotateHeadPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSelectAdvancementsTabPacket.class, "SelectAdvancementTabS2CPacket");
+        S2C_PACKETS_R.put("SelectAdvancementTabS2CPacket", net.minecraft.network.protocol.game.ClientboundSelectAdvancementsTabPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket.class, "SetTradeOffersS2CPacket");
+        S2C_PACKETS_R.put("SetTradeOffersS2CPacket", net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundStoreCookiePacket.class, "StoreCookieS2CPacket");
+        S2C_PACKETS_R.put("StoreCookieS2CPacket", net.minecraft.network.protocol.common.ClientboundStoreCookiePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSoundPacket.class, "PlaySoundS2CPacket");
+        S2C_PACKETS_R.put("PlaySoundS2CPacket", net.minecraft.network.protocol.game.ClientboundSoundPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBlockEventPacket.class, "BlockEventS2CPacket");
+        S2C_PACKETS_R.put("BlockEventS2CPacket", net.minecraft.network.protocol.game.ClientboundBlockEventPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket.class, "PlayerPositionLookS2CPacket");
+        S2C_PACKETS_R.put("PlayerPositionLookS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket.class, "ChunkSentS2CPacket");
+        S2C_PACKETS_R.put("ChunkSentS2CPacket", net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetHealthPacket.class, "HealthUpdateS2CPacket");
+        S2C_PACKETS_R.put("HealthUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetHealthPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundLevelEventPacket.class, "WorldEventS2CPacket");
+        S2C_PACKETS_R.put("WorldEventS2CPacket", net.minecraft.network.protocol.game.ClientboundLevelEventPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundUpdateTagsPacket.class, "SynchronizeTagsS2CPacket");
+        S2C_PACKETS_R.put("SynchronizeTagsS2CPacket", net.minecraft.network.protocol.common.ClientboundUpdateTagsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundServerDataPacket.class, "ServerMetadataS2CPacket");
+        S2C_PACKETS_R.put("ServerMetadataS2CPacket", net.minecraft.network.protocol.game.ClientboundServerDataPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket.class, "UpdateSelectedSlotS2CPacket");
+        S2C_PACKETS_R.put("UpdateSelectedSlotS2CPacket", net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket.class, "ChunkDeltaUpdateS2CPacket");
+        S2C_PACKETS_R.put("ChunkDeltaUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.status.ClientboundStatusResponsePacket.class, "QueryResponseS2CPacket");
+        S2C_PACKETS_R.put("QueryResponseS2CPacket", net.minecraft.network.protocol.status.ClientboundStatusResponsePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.class, "TeamS2CPacket");
+        S2C_PACKETS_R.put("TeamS2CPacket", net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundCooldownPacket.class, "CooldownUpdateS2CPacket");
+        S2C_PACKETS_R.put("CooldownUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundCooldownPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundOpenScreenPacket.class, "OpenScreenS2CPacket");
+        S2C_PACKETS_R.put("OpenScreenS2CPacket", net.minecraft.network.protocol.game.ClientboundOpenScreenPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundAddExperienceOrbPacket.class, "ExperienceOrbSpawnS2CPacket");
+        S2C_PACKETS_R.put("ExperienceOrbSpawnS2CPacket", net.minecraft.network.protocol.game.ClientboundAddExperienceOrbPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundAnimatePacket.class, "EntityAnimationS2CPacket");
+        S2C_PACKETS_R.put("EntityAnimationS2CPacket", net.minecraft.network.protocol.game.ClientboundAnimatePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket.class, "PlayerAbilitiesS2CPacket");
+        S2C_PACKETS_R.put("PlayerAbilitiesS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.configuration.ClientboundResetChatPacket.class, "ResetChatS2CPacket");
+        S2C_PACKETS_R.put("ResetChatS2CPacket", net.minecraft.network.protocol.configuration.ClientboundResetChatPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetBorderWarningDistancePacket.class, "WorldBorderWarningBlocksChangedS2CPacket");
+        S2C_PACKETS_R.put("WorldBorderWarningBlocksChangedS2CPacket", net.minecraft.network.protocol.game.ClientboundSetBorderWarningDistancePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket.class, "EntitiesDestroyS2CPacket");
+        S2C_PACKETS_R.put("EntitiesDestroyS2CPacket", net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket.class, "PlayerRemoveS2CPacket");
+        S2C_PACKETS_R.put("PlayerRemoveS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundLightUpdatePacket.class, "LightUpdateS2CPacket");
+        S2C_PACKETS_R.put("LightUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundLightUpdatePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket.class, "OverlayMessageS2CPacket");
+        S2C_PACKETS_R.put("OverlayMessageS2CPacket", net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket.class, "WorldBorderInitializeS2CPacket");
+        S2C_PACKETS_R.put("WorldBorderInitializeS2CPacket", net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetBorderCenterPacket.class, "WorldBorderCenterChangedS2CPacket");
+        S2C_PACKETS_R.put("WorldBorderCenterChangedS2CPacket", net.minecraft.network.protocol.game.ClientboundSetBorderCenterPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket.class, "EntityVelocityUpdateS2CPacket");
+        S2C_PACKETS_R.put("EntityVelocityUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket.class, "DifficultyS2CPacket");
+        S2C_PACKETS_R.put("DifficultyS2CPacket", net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerLookAtPacket.class, "LookAtS2CPacket");
+        S2C_PACKETS_R.put("LookAtS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerLookAtPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetScorePacket.class, "ScoreboardScoreUpdateS2CPacket");
+        S2C_PACKETS_R.put("ScoreboardScoreUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetScorePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket.class, "TitleS2CPacket");
+        S2C_PACKETS_R.put("TitleS2CPacket", net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket.class, "ScreenHandlerPropertyUpdateS2CPacket");
+        S2C_PACKETS_R.put("ScreenHandlerPropertyUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundHorseScreenOpenPacket.class, "OpenHorseScreenS2CPacket");
+        S2C_PACKETS_R.put("OpenHorseScreenS2CPacket", net.minecraft.network.protocol.game.ClientboundHorseScreenOpenPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket.class, "SimulationDistanceS2CPacket");
+        S2C_PACKETS_R.put("SimulationDistanceS2CPacket", net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket.class, "ChatSuggestionsS2CPacket");
+        S2C_PACKETS_R.put("ChatSuggestionsS2CPacket", net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerCombatEnterPacket.class, "EnterCombatS2CPacket");
+        S2C_PACKETS_R.put("EnterCombatS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerCombatEnterPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket.class, "ProfilelessChatMessageS2CPacket");
+        S2C_PACKETS_R.put("ProfilelessChatMessageS2CPacket", net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket.class, "DeathMessageS2CPacket");
+        S2C_PACKETS_R.put("DeathMessageS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMapItemDataPacket.class, "MapUpdateS2CPacket");
+        S2C_PACKETS_R.put("MapUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundMapItemDataPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket.class, "ScreenHandlerSlotUpdateS2CPacket");
+        S2C_PACKETS_R.put("ScreenHandlerSlotUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.class, "BlockEntityUpdateS2CPacket");
+        S2C_PACKETS_R.put("BlockEntityUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket.class, "PlayerSpawnPositionS2CPacket");
+        S2C_PACKETS_R.put("PlayerSpawnPositionS2CPacket", net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket.class, "EntityStatusEffectS2CPacket");
+        S2C_PACKETS_R.put("EntityStatusEffectS2CPacket", net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundCustomReportDetailsPacket.class, "CustomReportDetailsS2CPacket");
+        S2C_PACKETS_R.put("CustomReportDetailsS2CPacket", net.minecraft.network.protocol.common.ClientboundCustomReportDetailsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundClearTitlesPacket.class, "ClearTitleS2CPacket");
+        S2C_PACKETS_R.put("ClearTitleS2CPacket", net.minecraft.network.protocol.game.ClientboundClearTitlesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket.class, "LoginCompressionS2CPacket");
+        S2C_PACKETS_R.put("LoginCompressionS2CPacket", net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundCommandsPacket.class, "CommandTreeS2CPacket");
+        S2C_PACKETS_R.put("CommandTreeS2CPacket", net.minecraft.network.protocol.game.ClientboundCommandsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundPingPacket.class, "CommonPingS2CPacket");
+        S2C_PACKETS_R.put("CommonPingS2CPacket", net.minecraft.network.protocol.common.ClientboundPingPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundResetScorePacket.class, "ScoreboardScoreResetS2CPacket");
+        S2C_PACKETS_R.put("ScoreboardScoreResetS2CPacket", net.minecraft.network.protocol.game.ClientboundResetScorePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket.class, "TitleFadeS2CPacket");
+        S2C_PACKETS_R.put("TitleFadeS2CPacket", net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.ping.ClientboundPongResponsePacket.class, "PingResultS2CPacket");
+        S2C_PACKETS_R.put("PingResultS2CPacket", net.minecraft.network.protocol.ping.ClientboundPongResponsePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundTickingStatePacket.class, "UpdateTickRateS2CPacket");
+        S2C_PACKETS_R.put("UpdateTickRateS2CPacket", net.minecraft.network.protocol.game.ClientboundTickingStatePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket.class, "InventoryS2CPacket");
+        S2C_PACKETS_R.put("InventoryS2CPacket", net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket.class, "PlayerActionResponseS2CPacket");
+        S2C_PACKETS_R.put("PlayerActionResponseS2CPacket", net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundDebugSamplePacket.class, "DebugSampleS2CPacket");
+        S2C_PACKETS_R.put("DebugSampleS2CPacket", net.minecraft.network.protocol.game.ClientboundDebugSamplePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundChunksBiomesPacket.class, "ChunkBiomeDataS2CPacket");
+        S2C_PACKETS_R.put("ChunkBiomeDataS2CPacket", net.minecraft.network.protocol.game.ClientboundChunksBiomesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetBorderWarningDelayPacket.class, "WorldBorderWarningTimeChangedS2CPacket");
+        S2C_PACKETS_R.put("WorldBorderWarningTimeChangedS2CPacket", net.minecraft.network.protocol.game.ClientboundSetBorderWarningDelayPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundDamageEventPacket.class, "EntityDamageS2CPacket");
+        S2C_PACKETS_R.put("EntityDamageS2CPacket", net.minecraft.network.protocol.game.ClientboundDamageEventPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerChatPacket.class, "ChatMessageS2CPacket");
+        S2C_PACKETS_R.put("ChatMessageS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerChatPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundServerLinksPacket.class, "ServerLinksS2CPacket");
+        S2C_PACKETS_R.put("ServerLinksS2CPacket", net.minecraft.network.protocol.common.ClientboundServerLinksPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundKeepAlivePacket.class, "KeepAliveS2CPacket");
+        S2C_PACKETS_R.put("KeepAliveS2CPacket", net.minecraft.network.protocol.common.ClientboundKeepAlivePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundOpenBookPacket.class, "OpenWrittenBookS2CPacket");
+        S2C_PACKETS_R.put("OpenWrittenBookS2CPacket", net.minecraft.network.protocol.game.ClientboundOpenBookPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundRecipePacket.class, "ChangeUnlockedRecipesS2CPacket");
+        S2C_PACKETS_R.put("ChangeUnlockedRecipesS2CPacket", net.minecraft.network.protocol.game.ClientboundRecipePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket.class, "ResourcePackRemoveS2CPacket");
+        S2C_PACKETS_R.put("ResourcePackRemoveS2CPacket", net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSoundEntityPacket.class, "PlaySoundFromEntityS2CPacket");
+        S2C_PACKETS_R.put("PlaySoundFromEntityS2CPacket", net.minecraft.network.protocol.game.ClientboundSoundEntityPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetTimePacket.class, "WorldTimeUpdateS2CPacket");
+        S2C_PACKETS_R.put("WorldTimeUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetTimePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.configuration.ClientboundUpdateEnabledFeaturesPacket.class, "FeaturesS2CPacket");
+        S2C_PACKETS_R.put("FeaturesS2CPacket", net.minecraft.network.protocol.configuration.ClientboundUpdateEnabledFeaturesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket.class, "SignEditorOpenS2CPacket");
+        S2C_PACKETS_R.put("SignEditorOpenS2CPacket", net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundExplodePacket.class, "ExplosionS2CPacket");
+        S2C_PACKETS_R.put("ExplosionS2CPacket", net.minecraft.network.protocol.game.ClientboundExplodePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.login.ClientboundLoginDisconnectPacket.class, "LoginDisconnectS2CPacket");
+        S2C_PACKETS_R.put("LoginDisconnectS2CPacket", net.minecraft.network.protocol.login.ClientboundLoginDisconnectPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket.class, "RemoveEntityStatusEffectS2CPacket");
+        S2C_PACKETS_R.put("RemoveEntityStatusEffectS2CPacket", net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerCombatEndPacket.class, "EndCombatS2CPacket");
+        S2C_PACKETS_R.put("EndCombatS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerCombatEndPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.class, "PlayerListS2CPacket");
+        S2C_PACKETS_R.put("PlayerListS2CPacket", net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket.class, "ChunkRenderDistanceCenterS2CPacket");
+        S2C_PACKETS_R.put("ChunkRenderDistanceCenterS2CPacket", net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetExperiencePacket.class, "ExperienceBarUpdateS2CPacket");
+        S2C_PACKETS_R.put("ExperienceBarUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetExperiencePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket.class, "BlockUpdateS2CPacket");
+        S2C_PACKETS_R.put("BlockUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket.class, "CommandSuggestionsS2CPacket");
+        S2C_PACKETS_R.put("CommandSuggestionsS2CPacket", net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket.class, "ParticleS2CPacket");
+        S2C_PACKETS_R.put("ParticleS2CPacket", net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundContainerClosePacket.class, "CloseScreenS2CPacket");
+        S2C_PACKETS_R.put("CloseScreenS2CPacket", net.minecraft.network.protocol.game.ClientboundContainerClosePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket.class, "ScoreboardDisplayS2CPacket");
+        S2C_PACKETS_R.put("ScoreboardDisplayS2CPacket", net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.login.ClientboundGameProfilePacket.class, "LoginSuccessS2CPacket");
+        S2C_PACKETS_R.put("LoginSuccessS2CPacket", net.minecraft.network.protocol.login.ClientboundGameProfilePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket.class, "BlockBreakingProgressS2CPacket");
+        S2C_PACKETS_R.put("BlockBreakingProgressS2CPacket", net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundDisconnectPacket.class, "DisconnectS2CPacket");
+        S2C_PACKETS_R.put("DisconnectS2CPacket", net.minecraft.network.protocol.common.ClientboundDisconnectPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSystemChatPacket.class, "GameMessageS2CPacket");
+        S2C_PACKETS_R.put("GameMessageS2CPacket", net.minecraft.network.protocol.game.ClientboundSystemChatPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetPassengersPacket.class, "EntityPassengersSetS2CPacket");
+        S2C_PACKETS_R.put("EntityPassengersSetS2CPacket", net.minecraft.network.protocol.game.ClientboundSetPassengersPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.login.ClientboundHelloPacket.class, "LoginHelloS2CPacket");
+        S2C_PACKETS_R.put("LoginHelloS2CPacket", net.minecraft.network.protocol.login.ClientboundHelloPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundLoginPacket.class, "GameJoinS2CPacket");
+        S2C_PACKETS_R.put("GameJoinS2CPacket", net.minecraft.network.protocol.game.ClientboundLoginPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket.class, "SynchronizeRecipesS2CPacket");
+        S2C_PACKETS_R.put("SynchronizeRecipesS2CPacket", net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.class, "EntityS2CPacket");
+        S2C_PACKETS_R.put("EntityS2CPacket", net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket.class, "EntityTrackerUpdateS2CPacket");
+        S2C_PACKETS_R.put("EntityTrackerUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundEntityEventPacket.class, "EntityStatusS2CPacket");
+        S2C_PACKETS_R.put("EntityStatusS2CPacket", net.minecraft.network.protocol.game.ClientboundEntityEventPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.configuration.ClientboundSelectKnownPacks.class, "SelectKnownPacksS2CPacket");
+        S2C_PACKETS_R.put("SelectKnownPacksS2CPacket", net.minecraft.network.protocol.configuration.ClientboundSelectKnownPacks.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.configuration.ClientboundRegistryDataPacket.class, "DynamicRegistriesS2CPacket");
+        S2C_PACKETS_R.put("DynamicRegistriesS2CPacket", net.minecraft.network.protocol.configuration.ClientboundRegistryDataPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket.class, "CustomPayloadS2CPacket");
+        S2C_PACKETS_R.put("CustomPayloadS2CPacket", net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket.class, "SubtitleS2CPacket");
+        S2C_PACKETS_R.put("SubtitleS2CPacket", net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundTagQueryPacket.class, "NbtQueryResponseS2CPacket");
+        S2C_PACKETS_R.put("NbtQueryResponseS2CPacket", net.minecraft.network.protocol.game.ClientboundTagQueryPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket.class, "EntityEquipmentUpdateS2CPacket");
+        S2C_PACKETS_R.put("EntityEquipmentUpdateS2CPacket", net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket.class, "UnloadChunkS2CPacket");
+        S2C_PACKETS_R.put("UnloadChunkS2CPacket", net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket.class, "ReadyS2CPacket");
+        S2C_PACKETS_R.put("ReadyS2CPacket", net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket.class, "EnterReconfigurationS2CPacket");
+        S2C_PACKETS_R.put("EnterReconfigurationS2CPacket", net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket.class, "EntityAttachS2CPacket");
+        S2C_PACKETS_R.put("EntityAttachS2CPacket", net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBossEventPacket.class, "BossBarS2CPacket");
+        S2C_PACKETS_R.put("BossBarS2CPacket", net.minecraft.network.protocol.game.ClientboundBossEventPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.common.ClientboundTransferPacket.class, "ServerTransferS2CPacket");
+        S2C_PACKETS_R.put("ServerTransferS2CPacket", net.minecraft.network.protocol.common.ClientboundTransferPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket.class, "EntityPositionS2CPacket");
+        S2C_PACKETS_R.put("EntityPositionS2CPacket", net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket.class, "ChunkDataS2CPacket");
+        S2C_PACKETS_R.put("ChunkDataS2CPacket", net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket.class, "ProjectilePowerS2CPacket");
+        S2C_PACKETS_R.put("ProjectilePowerS2CPacket", net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundGameEventPacket.class, "GameStateChangeS2CPacket");
+        S2C_PACKETS_R.put("GameStateChangeS2CPacket", net.minecraft.network.protocol.game.ClientboundGameEventPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBundleDelimiterPacket.class, "BundleDelimiterS2CPacket");
+        S2C_PACKETS_R.put("BundleDelimiterS2CPacket", net.minecraft.network.protocol.game.ClientboundBundleDelimiterPacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundBundlePacket.class, "BundleS2CPacket");
+        S2C_PACKETS_R.put("BundleS2CPacket", net.minecraft.network.protocol.game.ClientboundBundlePacket.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot.class, "EntityS2CPacket.RotateAndMoveRelative");
+        S2C_PACKETS_R.put("EntityS2CPacket.RotateAndMoveRelative", net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Rot.class, "EntityS2CPacket.Rotate");
+        S2C_PACKETS_R.put("EntityS2CPacket.Rotate", net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Rot.class);
+        S2C_PACKETS.put(net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos.class, "EntityS2CPacket.MoveRelative");
+        S2C_PACKETS_R.put("EntityS2CPacket.MoveRelative", net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos.class);
+    }
+
+    private PacketUtils() {
+    }
+
+    public static String getName(Class<? extends Packet<?>> packetClass) {
+        String name = S2C_PACKETS.get(packetClass);
+        if (name != null) return name;
+        return C2S_PACKETS.get(packetClass);
+    }
+
+    public static Class<? extends Packet<?>> getPacket(String name) {
+        Class<? extends Packet<?>> packet = S2C_PACKETS_R.get(name);
+        if (packet != null) return packet;
+        return C2S_PACKETS_R.get(name);
+    }
+
+    public static Set<Class<? extends Packet<?>>> getS2CPackets() {
+        return S2C_PACKETS.keySet();
+    }
+
+    public static Set<Class<? extends Packet<?>>> getC2SPackets() {
+        return C2S_PACKETS.keySet();
+    }
+
+    private static class PacketRegistry extends MappedRegistry<Class<? extends Packet<?>>> {
+        public PacketRegistry() {
+            super(ResourceKey.createRegistryKey(MeteorClient.identifier("packets")), Lifecycle.stable());
+        }
+
+        @Override
+        public int size() {
+            return S2C_PACKETS.keySet().size() + C2S_PACKETS.keySet().size();
+        }
+
+        @Override
+        public ResourceLocation getKey(Class<? extends Packet<?>> entry) {
+            return null;
+        }
+
+        @Override
+        public Optional<ResourceKey<Class<? extends Packet<?>>>> getResourceKey(Class<? extends Packet<?>> entry) {
+            return Optional.empty();
+        }
+
+        @Override
+        public int getId(Class<? extends Packet<?>> entry) {
+            return 0;
+        }
+
+        @Override
+        public Class<? extends Packet<?>> get(ResourceKey<Class<? extends Packet<?>>> key) {
+            return null;
+        }
+
+        @Override
+        public Class<? extends Packet<?>> get(ResourceLocation id) {
+            return null;
+        }
+
+        @Override
+        public Lifecycle registryLifecycle() {
+            return null;
+        }
+
+        @Override
+        public Set<ResourceLocation> keySet() {
+            return Collections.emptySet();
+        }
+
+        @Override
+        public boolean containsKey(ResourceLocation id) {
+            return false;
+        }
+
+        @Override
+        public Class<? extends Packet<?>> byId(int index) {
+            return null;
+        }
+
+        @NotNull
+        @Override
+        public Iterator<Class<? extends Packet<?>>> iterator() {
+            return Stream.concat(S2C_PACKETS.keySet().stream(), C2S_PACKETS.keySet().stream()).iterator();
+        }
+
+        @Override
+        public boolean containsKey(ResourceKey<Class<? extends Packet<?>>> key) {
+            return false;
+        }
+
+        @Override
+        public Set<Map.Entry<ResourceKey<Class<? extends Packet<?>>>, Class<? extends Packet<?>>>> entrySet() {
+            return Collections.emptySet();
+        }
+
+        @Override
+        public Optional<Holder.Reference<Class<? extends Packet<?>>>> getRandom(RandomSource random) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Registry<Class<? extends Packet<?>>> freeze() {
+            return null;
+        }
+
+        public Holder.Reference<Class<? extends Packet<?>>> createEntry(Class<? extends Packet<?>> value) {
+            return null;
+        }
+
+        @Override
+        public Optional<Holder.Reference<Class<? extends Packet<?>>>> getHolder(int rawId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Holder.Reference<Class<? extends Packet<?>>>> getHolder(ResourceKey<Class<? extends Packet<?>>> key) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Stream<Holder.Reference<Class<? extends Packet<?>>>> holders() {
+            return null;
+        }
+
+        @Override
+        public Optional<HolderSet.Named<Class<? extends Packet<?>>>> getTag(TagKey<Class<? extends Packet<?>>> tag) {
+            return Optional.empty();
+        }
+
+        @Override
+        public HolderSet.Named<Class<? extends Packet<?>>> getOrCreateTag(TagKey<Class<? extends Packet<?>>> tag) {
+            return null;
+        }
+
+        @Override
+        public Stream<Pair<TagKey<Class<? extends Packet<?>>>, HolderSet.Named<Class<? extends Packet<?>>>>> getTags() {
+            return null;
+        }
+
+        @Override
+        public Stream<TagKey<Class<? extends Packet<?>>>> getTagNames() {
+            return null;
+        }
+
+        @Override
+        public void resetTags() {}
+
+        @Override
+        public void bindTags(Map<TagKey<Class<? extends Packet<?>>>, List<Holder<Class<? extends Packet<?>>>>> tagEntries) {}
+
+        @Override
+        public Set<ResourceKey<Class<? extends Packet<?>>>> registryKeySet() {
+            return Collections.emptySet();
+        }
+    }
+}
