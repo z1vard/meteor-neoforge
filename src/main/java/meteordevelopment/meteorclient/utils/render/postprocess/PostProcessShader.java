@@ -5,7 +5,9 @@ import meteordevelopment.meteorclient.renderer.PostProcessRenderer;
 import meteordevelopment.meteorclient.renderer.Shader;
 import meteordevelopment.meteorclient.utils.misc.IrisCompat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.OutlineBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.Entity;
 
 import static meteordevelopment.meteorclient.MeteorClient.mc;
@@ -13,6 +15,10 @@ import static org.lwjgl.glfw.GLFW.glfwGetTime;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+
+import java.util.LinkedHashMap;
 
 public abstract class PostProcessShader {
     public OutlineBufferSource vertexConsumerProvider;
@@ -20,7 +26,14 @@ public abstract class PostProcessShader {
     protected Shader shader;
 
     public void init(String frag) {
-        vertexConsumerProvider = new OutlineBufferSource(mc.renderBuffers().bufferSource());
+        // The delegate is never used by this pipeline: OutlineBufferSource writes the normal copy
+        // of the entity next to the outline copy, and only the outline copy ends up in our target.
+        // Pointing it at the game's shared buffer source leaks that normal copy into a buffer whose
+        // flush point we do not control. Iris is the worst case: while the level renders it swaps
+        // RenderBuffers#bufferSource for its own deferred source, so the captured vanilla buffer is
+        // not flushed after the entity pass and is instead drained much later (e.g. while the first
+        // person hand is drawn), which renders entity ghosts at the hand's transform.
+        vertexConsumerProvider = new OutlineBufferSource(new DiscardingBufferSource());
         framebuffer = new TextureTarget(targetWidth(), targetHeight(), false, Minecraft.ON_OSX);
         shader = new Shader("post-process/base.vert", "post-process/" + frag + ".frag");
     }
@@ -107,5 +120,53 @@ public abstract class PostProcessShader {
     public void onResized(int width, int height) {
         if (framebuffer == null) return;
         syncFramebuffer();
+    }
+
+    /**
+     * Sink for the normal copy that {@link OutlineBufferSource} writes for every non-outline
+     * render type. Discarding it keeps the post-process pass self-contained: nothing is left in a
+     * buffer that another part of the frame (or Iris) may flush with a different transform.
+     */
+    private static final class DiscardingBufferSource extends MultiBufferSource.BufferSource {
+        private static final VertexConsumer DISCARD = new VertexConsumer() {
+            @Override
+            public VertexConsumer addVertex(float x, float y, float z) {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer setUv(float u, float v) {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer setUv1(int u, int v) {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer setUv2(int u, int v) {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer setNormal(float x, float y, float z) {
+                return this;
+            }
+        };
+
+        private DiscardingBufferSource() {
+            super(new ByteBufferBuilder(1536), new LinkedHashMap<>());
+        }
+
+        @Override
+        public VertexConsumer getBuffer(RenderType renderType) {
+            return DISCARD;
+        }
     }
 }
