@@ -17,6 +17,10 @@ public abstract class EntityShader extends PostProcessShader {
         WorldRendererAccessor wra = (WorldRendererAccessor) worldRenderer;
         prevBuffer = worldRenderer.entityTarget();
         wra.setEntityOutlinesFramebuffer(framebuffer);
+        // OUTLINE_TARGET only binds the framebuffer, it does not touch the viewport. Set it here
+        // so the silhouette is drawn at the same resolution as the frame, even when a resolution
+        // scaling mod makes the main target smaller than the window.
+        framebuffer.bindWrite(true);
     }
 
     @Override

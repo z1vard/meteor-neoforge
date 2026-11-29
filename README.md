@@ -19,7 +19,7 @@ What is in the port:
 
 - All **194 modules** of 0.5.8, **38 commands**, the GUI, HUD, configs, friends, waypoints,
   macros and profiles.
-- **182 mixins** and an access transformer, ported to 1.21.1 / NeoForge mappings.
+- **183 mixins** and an access transformer, ported to 1.21.1 / NeoForge mappings.
 - The two Fabric ASM transformers were replaced with regular mixins
   (`GameRendererMixin` for FOV/Zoom, `CompressionDecoderMixin` for AntiPacketKick).
 
@@ -40,9 +40,17 @@ Not verified / not working:
   no-op path manager (`Path Manager: none` in the log). Baritone-dependent features
   (`Excavator`, `Infinity Miner`, Baritone-based `Locate`, pathing modules) only work with
   Baritone installed.
-- **Compatibility mixins for Sodium, Iris, Lithium, Indigo and ViaFabricPlus were not
-  ported**, because those mods are Fabric-only and are not present in a NeoForge instance.
-  The Sodium/Iris branches inside `Xray`/`WallHack` were removed for the same reason.
+- **Sodium and Iris are supported; other Fabric-only compat mods are not.**
+  Sodium replaces the vanilla chunk meshing pipeline, so Xray is implemented with
+  string-targeted mixins (`meteor-client-sodium.mixins.json`) that are only applied when
+  Sodium is loaded. With Sodium installed, hidden blocks are removed from the mesh instead
+  of being drawn with the configured opacity, so the `opacity` setting has no effect and a
+  warning is shown in the Xray settings. Meteor's post-process shaders (Chams, ESP outline,
+  storage outline) are disabled while an Iris shader pack is active or while Iris renders
+  the shadow pass, because they would otherwise render into Iris' framebuffers and break the
+  shader pipeline. Lithium, Indigo and ViaFabricPlus mixins were not ported. `Fullbright`'s
+  `Luminance` mode only re-lights vanilla chunk meshes, so with Sodium use the default `Gamma`
+  mode instead.
 - Most modules were **not individually tested**. They compile and are registered, but only
   the features listed above were checked in a live game.
 - Auras and other targeting modules keep the upstream target rules: `TargetUtils.getPlayerTarget`

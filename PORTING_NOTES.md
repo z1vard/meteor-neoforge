@@ -24,7 +24,8 @@
 - Yarn → Mojang выполнен через Loom `migrateMappings` (Mercury) в рабочей копии
   `_port\migrate-src` (вне репозитория), затем исходники скопированы в проект.
   `remapJar`/бинарый ремап чужого jar не использовался.
-- Удалены Fabric-only compat-пакеты и их конфиги:
+- Удалены Fabric-only compat-пакеты и их конфиги (Sodium позже написан заново
+  под 0.8, см. Этап 11):
   - `mixin/sodium` (6 файлов) + `meteor-client-sodium.mixins.json`
   - `mixin/lithium` (2 файла) + `meteor-client-lithium.mixins.json`
   - `mixin/indigo` (2 файла) + `meteor-client-indigo.mixins.json`
@@ -95,9 +96,10 @@
     `AntiPacketKick` временно ставит `validateDecompressed = false` вокруг
     `original.call(...)`, затем восстанавливает.
 - `systems/modules/render/WallHack.java`, `Xray.java` — убраны
-  `MixinPlugin.isSodiumPresent` / `isIrisPresent` и импорты Iris API
-  (Sodium/Iris в этом порте не поддерживаются); проверки прозрачности сведены
-  к значениям настроек.
+  `MixinPlugin.isSodiumPresent` / `isIrisPresent` и импорты Iris API (на тот
+  момент Sodium/Iris не поддерживались); проверки прозрачности сведены к
+  значениям настроек. Позже поддержка Sodium/Iris возвращена без жёстких
+  зависимостей — см. Этап 11.
 - `utils/ReflectInit`, `GL.getTracker` — вызовы, завязанные на FabricLoader/
   MappingResolver, заменены рефлексией/обычными проверками.
 
@@ -120,8 +122,8 @@
 | `systems/modules/misc/Notifier.java` | `PlayerListS2CPacket→ClientboundPlayerInfoUpdatePacket`, `PlayerRemoveS2CPacket→ClientboundPlayerInfoRemovePacket`, `EntityStatusS2CPacket→ClientboundEntityEventPacket`, `getUuid→getUUID`, `Formatting→ChatFormatting`, `mc.world→mc.level` |
 | `systems/modules/combat/HoleFiller.java` | `getEntities(null,…)` → `(Entity) null` (устранена неоднозначность перегрузок), добавлен импорт `Entity` |
 | `systems/modules/combat/Surround.java` | то же |
-| `systems/modules/render/WallHack.java` | удалены проверки Sodium/Iris |
-| `systems/modules/render/Xray.java` | удалены проверки Sodium/Iris |
+| `systems/modules/render/WallHack.java` | удалены проверки Sodium/Iris (Sodium обрабатывается отдельными миксинами) |
+| `systems/modules/render/Xray.java` | удалены проверки Sodium/Iris; в GUI добавлено предупреждение о Sodium |
 
 Удалены: `MixinPlugin.java`, `asm/*` (6 файлов), `asm/transformers/*` (2 файла).
 
@@ -461,6 +463,65 @@ BUILD SUCCESSFUL in 10s
 
 ---
 
+### Этап 11. Sodium 0.8 и Iris 1.8 (Xray и пост-процесс)
+
+Пользователь играет с `sodium-neoforge-0.8.13` + `iris-neoforge-1.8.14-beta.1`
+(+ `sodium-extra`), и после переноса всплыли три проблемы.
+
+- **Xray с Sodium не работал вообще.** Sodium не использует ванильный
+  `SectionCompiler` → `BlockModelRenderer`/`FluidRenderer` путь: он собирает
+  меши чанков сам, из собственного снимка мира
+  (`net.caffeinemc.mods.sodium.client.world.LevelSlice`), поэтому
+  `SectionCompilerMixin`, `BlockModelRendererMixin`, `FluidRendererMixin` и
+  `RenderLayersMixin` не выполняются ни разу. Порция `Xray.getAlpha`,
+  зависевшая от Sodium/Iris, к тому же была вырезана при переносе.
+- **Решение — отдельный конфиг `meteor-client-sodium.mixins.json`** с одним
+  миксином `mixin/sodium/SodiumLevelSliceMixin`:
+  - цель задана строкой `@Mixin(targets = "net.caffeinemc.mods.sodium.client.world.LevelSlice", remap = false)`,
+    поэтому Sodium не нужен ни на этапе компиляции, ни в зависимостях;
+  - `@ModifyReturnValue` на `getBlockState(III)` возвращает
+    `Blocks.AIR.defaultBlockState()` для блоков, скрытых Xray. Это убирает и
+    сам блок, и его жидкость, и — так как соседние грани запрашиваются через
+    тот же снимок — снимает отсечение орехов соседними блоками;
+  - `@ModifyReturnValue` на `getBrightness(LightLayer, BlockPos)` возвращает
+    15, чтобы орехи в неосвещённых пещерах не были чёрными силуэтами;
+  - `SodiumMixinPlugin` проверяет наличие Sodium через `LoadingModList` (и, как
+    запасной вариант, поиск ресурса `LevelSlice.class`), **не загружая классы**:
+    `Class.forName` в плагине загружал `LevelSlice` до того, как Mixin готовил
+    собственный конфиг Sodium, и клиент падал с
+    `MixinTargetAlreadyLoadedException: ... LevelSlice was loaded too early`.
+    Конфиг помечен `"required": false`, поэтому в худшем случае миксин просто не
+    применится, а не уронит игру.
+  - Ограничение: настраиваемая прозрачность (`opacity`) при Sodium не
+    действует — Sodium решает сам, что рисовать, и скрытые блоки просто
+    исчезают. В GUI `Xray` добавлено предупреждение через `ModList`.
+- **Iris + шейдеры: артефакты Chams/ESP.** `ChamsShader`, `EntityOutlineShader`
+  и `StorageOutlineShader` рисуют в собственный framebuffer и переключают
+  `mc.getMainRenderTarget()`, что конфликтует с framebuffer'ами Iris (shadow
+  map и пайплайн шейдерпака) — отсюда «висящие» куски чанков и гигантские
+  тёмные фигуры на скриншотах. Добавлен `utils/misc/IrisCompat` — рефлексивный
+  мост к публичному `net.irisshaders.iris.api.v0.IrisApi`
+  (`isShaderPackInUse`, `isRenderingShadowPass`), без импортов Iris.
+  `PostProcessShader.canRender()` возвращает `false`, пока активен шейдерпак
+  или идёт shadow pass, и все три шейдера проверяют его в `shouldDraw`.
+- **Freecam не поворачивал камеру, а WASD ехали наоборот.** NeoForge заменил ванильный
+  вызов `Camera.setRotation(FF)` в `Camera#setup` на трёхаргументный
+  `setRotation(FFF)` (с roll); двухаргументный остался только в ветке сна. Старый
+  хук на `setRotation(FF)` поэтому не срабатывал: мышь меняла `Freecam.yaw`, но
+  камера продолжала смотреть по yaw игрока. Из-за этого при включении Freecam в
+  виде от третьего лица «спереди» (`yaw += 180` в `onActivate`) направление
+  движения оказывалось ровно противоположным картинке — W/S и A/D менялись
+  местами. Теперь поворот применяется в `@Inject(TAIL)` метода `setup` через
+  `setRotation(yaw, pitch)`, то есть не зависит от того, какую перегрузку
+  использует NeoForge.
+- **Не покрыто:** режим `Luminance` у `Fullbright` с Sodium (пересвечивает только
+  ванильные меши; `Gamma` работает всегда), а также прозрачность Xray (см. выше).
+- Валидатор: **183 миксина, 1163 проверки, 0 проблем** (миксин с не-MC целью
+  пропускается с пометкой `skip non-mc target`). jar 3 504 981 байт,
+  SHA256 `B12B05BC…`.
+
+---
+
 ## 3. Модули и миксины: что перенесено, что нет
 
 ### Модули
@@ -480,7 +541,9 @@ BUILD SUCCESSFUL in 10s
 **Не перенесённых модулей нет** — присутствуют все модули v0.5.8.
 Ограничения по поведению:
 
-- `WallHack` / `Xray` — убраны ветки для Sodium/Iris (этих модов в порте нет).
+- `WallHack` / `Xray` — без прямых зависимостей от Sodium/Iris. При
+  установленном Sodium Xray работает через отдельные миксины (Этап 11), но
+  скрывает блоки полностью, а не с настраиваемой прозрачностью.
 - Модули, использующие Baritone (`Excavator`, часть `LocateCommand`,
   pathing-модули), работают только если в runtime установлен Baritone.
 - `ServerSpoof` сохраняет Fabric-бренд по умолчанию (`"fabric"` в списке
@@ -490,17 +553,23 @@ BUILD SUCCESSFUL in 10s
 
 - В `meteor-client.mixins.json`: **182** миксина (181 из оригинала + новый
   `CompressionDecoderMixin`).
+- Отдельный конфиг `meteor-client-sodium.mixins.json` (**1** миксин,
+  `SodiumLevelSliceMixin`), подключается через `[[mixins]]` в
+  `neoforge.mods.toml`. Применяется только при наличии Sodium — плагин
+  `mixin/sodium/SodiumMixinPlugin` проверяет класс
+  `net.caffeinemc.mods.sodium.client.world.LevelSlice` в runtime.
 - Отдельный конфиг `meteor-client-baritone.mixins.json` (**1** миксин,
   `ComeCommandMixin`), подключается через `[[mixins]]` в `neoforge.mods.toml`.
   Применяется только при наличии Baritone — плагин
   `mixin/BaritoneMixinPlugin` проверяет `baritone.api.BaritoneAPI` в runtime.
-- Файлов в `mixin/`: **184** (182 + `ComeCommandMixin` + `BaritoneMixinPlugin`).
+- Файлов в `mixin/`: **186** (182 + `ComeCommandMixin` + `BaritoneMixinPlugin`
+  + `SodiumLevelSliceMixin` + `SodiumMixinPlugin`).
 
 **Не перенесены:**
 
 | Пакет | Файлов | Причина |
 |---|---|---|
-| `mixin/sodium` | 6 | Sodium не поддерживается |
+| `mixin/sodium` (исходный) | 6 | Fabric-версия; заменён новой реализацией под Sodium 0.8 (Этап 11) |
 | `mixin/lithium` | 2 | Lithium не поддерживается |
 | `mixin/indigo` | 2 | Indigo (Fabric renderer) не поддерживается |
 | `mixin/viafabricplus` | 1 | ViaFabricPlus не поддерживается |
@@ -682,7 +751,7 @@ BUILD SUCCESSFUL in 10s
 - **`IEventBus`**: конфликт orbit и NeoForge — параметр конструктора
   полностью квалифицирован.
 - **`MixinPlugin`**: удалён; его флаги `isSodiumPresent`/`isIrisPresent`
-  заменены на `false`/удалённую логику (Sodium/Iris не поддерживаются).
+  заменены на отдельные механизмы без жёстких зависимостей (Этап 11).
 
 ### Не сработало / отброшено
 
@@ -694,8 +763,9 @@ BUILD SUCCESSFUL in 10s
   `scanChunkRadius`. Решение — ремап в Mojang-имена.
 - **Сохранение `MixinPlugin`** — невозможно: он опирался на FabricLoader и
   условную загрузку конфигов; в NeoForge аналога нет.
-- **Условные mixin-конфиги для Sodium/Lithium/Indigo/ViaFabricPlus** —
-  удалены вместе с пакетами; в порте эти моды не поддерживаются.
+- **Условные mixin-конфиги для Lithium/Indigo/ViaFabricPlus** — удалены вместе с
+  пакетами; в порте эти моды не поддерживаются. Для Sodium условный конфиг
+  написан заново на строковых target'ах (Этап 11).
 - **AT на bridge/synthetic методы** — NeoForge-валидация падает; генератор
   такие методы пропускает.
 - **`@Override` на `createEntry`** — метода нет в mojmap-интерфейсе

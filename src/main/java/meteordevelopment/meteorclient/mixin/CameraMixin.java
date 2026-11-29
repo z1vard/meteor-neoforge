@@ -68,10 +68,23 @@ public abstract class CameraMixin implements ICamera {
         this.tickDelta = tickDelta;
     }
 
+    // NeoForge replaced the vanilla two argument setRotation call in Camera#setup with a three
+    // argument variant that also carries the camera roll, so hooking the two argument overload
+    // alone never ran during normal gameplay and Freecam/FreeLook could not turn the camera.
+    // Instead of targeting one specific call (and breaking again if the signature changes), the
+    // rotation is applied once at the end of setup, after vanilla has computed it.
     @Inject(method = "setup", at = @At("TAIL"))
     private void onUpdateTail(BlockGetter area, Entity focusedEntity, boolean thirdPerson, boolean inverseView, float tickDelta, CallbackInfo info) {
-        if (Modules.get().isActive(Freecam.class)) {
+        Freecam freecam = Modules.get().get(Freecam.class);
+        FreeLook freeLook = Modules.get().get(FreeLook.class);
+
+        if (freecam.isActive()) {
             this.detached = true;
+            setRotation((float) freecam.getYaw(tickDelta), (float) freecam.getPitch(tickDelta));
+        } else if (Modules.get().isActive(HighwayBuilder.class)) {
+            setRotation(yRot, xRot);
+        } else if (freeLook.isActive()) {
+            setRotation(freeLook.cameraYaw, freeLook.cameraPitch);
         }
     }
 
@@ -82,22 +95,6 @@ public abstract class CameraMixin implements ICamera {
             args.set(0, freecam.getX(tickDelta));
             args.set(1, freecam.getY(tickDelta));
             args.set(2, freecam.getZ(tickDelta));
-        }
-    }
-
-    @ModifyArgs(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
-    private void onUpdateSetRotationArgs(Args args) {
-        Freecam freecam = Modules.get().get(Freecam.class);
-        FreeLook freeLook = Modules.get().get(FreeLook.class);
-        if (freecam.isActive()) {
-            args.set(0, (float) freecam.getYaw(tickDelta));
-            args.set(1, (float) freecam.getPitch(tickDelta));
-        } else if (Modules.get().isActive(HighwayBuilder.class)) {
-            args.set(0, yRot);
-            args.set(1, xRot);
-        } else if (freeLook.isActive()) {
-            args.set(0, freeLook.cameraYaw);
-            args.set(1, freeLook.cameraPitch);
         }
     }
 

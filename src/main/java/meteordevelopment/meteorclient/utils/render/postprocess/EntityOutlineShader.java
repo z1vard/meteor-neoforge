@@ -19,7 +19,7 @@ public class EntityOutlineShader extends EntityShader {
 
     @Override
     public boolean shouldDraw(Entity entity) {
-        if (!shouldDraw()) return false;
+        if (!canRender() || !shouldDraw()) return false;
         return !esp.shouldSkip(entity);
     }
 

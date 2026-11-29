@@ -14,7 +14,7 @@ public class StorageOutlineShader extends PostProcessShader {
     @Override
     protected void preDraw() {
         framebuffer.clear(false);
-        framebuffer.bindWrite(false);
+        framebuffer.bindWrite(true);
     }
 
     @Override
@@ -25,7 +25,7 @@ public class StorageOutlineShader extends PostProcessShader {
 
     @Override
     public boolean shouldDraw(Entity entity) {
-        return true;
+        return canRender();
     }
 
     @Override

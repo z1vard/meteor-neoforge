@@ -95,7 +95,7 @@ public class ChamsShader extends EntityShader {
 
     @Override
     public boolean shouldDraw(Entity entity) {
-        if (!shouldDraw()) return false;
+        if (!canRender() || !shouldDraw()) return false;
         return chams.entities.get().contains(entity.getType()) && (entity != mc.player || !chams.ignoreSelfDepth.get());
     }
 }

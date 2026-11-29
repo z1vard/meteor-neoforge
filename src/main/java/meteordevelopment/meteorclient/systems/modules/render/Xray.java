@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.neoforged.fml.ModList;
 import java.util.List;
 
 public class Xray extends Module {
@@ -77,6 +78,12 @@ public class Xray extends Module {
 
     @Override
     public WWidget getWidget(GuiTheme theme) {
+        // Sodium meshes chunks from its own world snapshot, so the alpha based translucency used
+        // by the vanilla renderer is not available there - hidden blocks are removed entirely.
+        if (ModList.get() != null && ModList.get().isLoaded("sodium")) {
+            return theme.label("Warning: Sodium is installed, opacity is ignored and hidden blocks are not rendered at all.");
+        }
+
         return null;
     }
 

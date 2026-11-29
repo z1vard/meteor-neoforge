@@ -30,3 +30,6 @@ config = "meteor-client.mixins.json"
 
 [[mixins]]
 config = "meteor-client-baritone.mixins.json"
+
+[[mixins]]
+config = "meteor-client-sodium.mixins.json"

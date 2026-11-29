@@ -1,0 +1,12 @@
+{
+    "required":  false,
+    "package":  "meteordevelopment.meteorclient.mixin.sodium",
+    "compatibilityLevel":  "JAVA_21",
+    "plugin":  "meteordevelopment.meteorclient.mixin.sodium.SodiumMixinPlugin",
+    "client":  [
+                   "SodiumLevelSliceMixin"
+               ],
+    "injectors":  {
+                      "defaultRequire":  1
+                  }
+}
