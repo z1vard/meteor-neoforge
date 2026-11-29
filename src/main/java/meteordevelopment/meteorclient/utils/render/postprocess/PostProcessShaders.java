@@ -33,6 +33,15 @@ public class PostProcessShaders {
         ENTITY_OUTLINE.endRender();
     }
 
+    /**
+     * Draws the screen-space parts of the entity shaders. Runs once the level is fully composited,
+     * which is the only safe point when a shader pack is active.
+     */
+    public static void drawEffects() {
+        CHAMS.drawEffect();
+        ENTITY_OUTLINE.drawEffect();
+    }
+
     public static void onResized(int width, int height) {
         if (mc == null) return;
 

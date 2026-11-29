@@ -12,18 +12,26 @@ import net.minecraft.world.entity.Entity;
 
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 import static org.lwjgl.glfw.GLFW.glfwGetTime;
+import static org.lwjgl.opengl.GL32C.*;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11C;
 
+import java.nio.IntBuffer;
 import java.util.LinkedHashMap;
 
 public abstract class PostProcessShader {
+    private static final IntBuffer VIEWPORT = BufferUtils.createIntBuffer(4);
+
     public OutlineBufferSource vertexConsumerProvider;
     public RenderTarget framebuffer;
     protected Shader shader;
+    private boolean captured;
 
     public void init(String frag) {
         // The delegate is never used by this pipeline: OutlineBufferSource writes the normal copy
@@ -87,6 +95,8 @@ public abstract class PostProcessShader {
     }
 
     public void beginRender() {
+        captured = false;
+
         if (!canRender() || !shouldDraw()) return;
 
         syncFramebuffer();
@@ -94,14 +104,48 @@ public abstract class PostProcessShader {
         bindMainTarget();
     }
 
-    public void endRender(Runnable draw) {
+    /**
+     * Flushes this pass' geometry into {@link #framebuffer} without drawing anything on screen.
+     *
+     * <p>The screen-space quad must not be drawn here: Iris renders the level into its own targets
+     * and only composites them into the main target at the very end of the level render, so a quad
+     * drawn during the level is overwritten by its final pass. {@link #drawEffect()} draws it once
+     * the frame is complete.
+     */
+    public void captureSilhouette(Runnable draw) {
         if (!canRender() || !shouldDraw()) return;
 
         syncFramebuffer();
 
+        // The game may be rendering into one of Iris' targets at this point, so restore whatever
+        // was bound instead of assuming the main target.
+        int previousFramebuffer = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        VIEWPORT.clear();
+        GL11C.glGetIntegerv(GL_VIEWPORT, VIEWPORT);
+        int viewportX = VIEWPORT.get(0);
+        int viewportY = VIEWPORT.get(1);
+        int viewportWidth = VIEWPORT.get(2);
+        int viewportHeight = VIEWPORT.get(3);
+
         preDraw();
         draw.run();
         postDraw();
+
+        GlStateManager._glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
+        GlStateManager._viewport(viewportX, viewportY, viewportWidth, viewportHeight);
+
+        captured = true;
+    }
+
+    /**
+     * Draws the screen-space effect over the finished frame. Must run after the level has been
+     * composited into the main render target, otherwise Iris' final pass replaces it.
+     */
+    public void drawEffect() {
+        if (!captured) return;
+        captured = false;
+
+        if (!canRender() || !shouldDraw()) return;
 
         bindMainTarget();
 
@@ -115,6 +159,15 @@ public abstract class PostProcessShader {
         setUniforms();
 
         PostProcessRenderer.render();
+    }
+
+    /**
+     * Captures the pass and draws it immediately. Only valid when the frame is already complete;
+     * use {@link #captureSilhouette(Runnable)} plus {@link #drawEffect()} otherwise.
+     */
+    public void endRender(Runnable draw) {
+        captureSilhouette(draw);
+        drawEffect();
     }
 
     public void onResized(int width, int height) {

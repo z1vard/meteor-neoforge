@@ -34,6 +34,6 @@ public abstract class EntityShader extends PostProcessShader {
     }
 
     public void endRender() {
-        endRender(() -> ((OutlineBufferSource) vertexConsumerProvider).endOutlineBatch());
+        captureSilhouette(() -> ((OutlineBufferSource) vertexConsumerProvider).endOutlineBatch());
     }
 }

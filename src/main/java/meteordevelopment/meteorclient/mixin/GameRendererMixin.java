@@ -25,6 +25,7 @@ import meteordevelopment.meteorclient.systems.modules.world.HighwayBuilder;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.render.NametagUtils;
 import meteordevelopment.meteorclient.utils.render.RenderUtils;
+import meteordevelopment.meteorclient.utils.render.postprocess.PostProcessShaders;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -106,6 +107,19 @@ public abstract class GameRendererMixin {
         RenderSystem.getModelViewStack().popMatrix();
         RenderSystem.applyModelViewMatrix();
         minecraft.getProfiler().pop();
+    }
+
+    /**
+     * Draws the Chams/ESP screen-space passes right after the level has been rendered.
+     *
+     * <p>They cannot be drawn from inside the level render: Iris composites the level into the main
+     * target at the end of {@code LevelRenderer#renderLevel}, so anything drawn before that is
+     * discarded by its final pass. This point is after the composite but still before the first
+     * person hand and the HUD.
+     */
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V", shift = At.Shift.AFTER))
+    private void onRenderLevelEnd(CallbackInfo info) {
+        PostProcessShaders.drawEffects();
     }
 
     @Inject(method = "renderLevel", at = @At("TAIL"))
