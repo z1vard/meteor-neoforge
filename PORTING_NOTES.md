@@ -502,8 +502,28 @@ BUILD SUCCESSFUL in 10s
   тёмные фигуры на скриншотах. Добавлен `utils/misc/IrisCompat` — рефлексивный
   мост к публичному `net.irisshaders.iris.api.v0.IrisApi`
   (`isShaderPackInUse`, `isRenderingShadowPass`), без импортов Iris.
-  `PostProcessShader.canRender()` возвращает `false`, пока активен шейдерпак
-  или идёт shadow pass, и все три шейдера проверяют его в `shouldDraw`.
+  `PostProcessShader.canRender()` возвращает `false` во время shadow pass
+  шейдерпака, и все три шейдера проверяют его в `shouldDraw`.
+- **Chams/ESP: «призраки» сущностей при Iris (коммит `2870371`).**
+  `OutlineBufferSource.getBuffer()` пишет обычную (не контурную) копию сущности
+  в делегат. Делегатом был `mc.renderBuffers().bufferSource()`, захваченный при
+  инициализации — до того, как Iris подменяет геттер на
+  `FullyBufferedMultiBufferSource`. Поэтому с Iris эта копия не сбрасывалась
+  после прохода сущностей, а сливалась позже
+  (`ItemInHandRenderer.renderHandsWithItems` → `bufferSource.endBatch()`) с
+  матрицей руки — отсюда «летающие» сущности с обычной текстурой. Делегат
+  заменён на `DiscardingBufferSource` (подкласс `MultiBufferSource.BufferSource`
+  с no-op `VertexConsumer`), неиспользуемая копия просто отбрасывается.
+- **Chams/ESP не работали при включённом шейдерпаке (коммит `5eaf5bb`).**
+  Iris рендерит уровень в собственные target'ы и пишет финальную картинку в
+  `mc.getMainRenderTarget()` только в конце `LevelRenderer.renderLevel`
+  (`finalizeLevelRendering()`). Полноэкранный квад рисовался раньше, внутри
+  `renderLevel`, и затирался финальным проходом Iris. Теперь проход разделён:
+  `captureSilhouette()` сливает силуэт в свой framebuffer в прежнем месте, а
+  `drawEffect()` вызывается из `GameRendererMixin` сразу после
+  `LevelRenderer.renderLevel` — после композита Iris, но до руки и HUD. При
+  захвате сохраняются и восстанавливаются привязанный framebuffer и viewport,
+  чтобы остальной рендер уровня продолжал идти в target Iris.
 - **Freecam не поворачивал камеру, а WASD ехали наоборот.** NeoForge заменил ванильный
   вызов `Camera.setRotation(FF)` в `Camera#setup` на трёхаргументный
   `setRotation(FFF)` (с roll); двухаргументный остался только в ветке сна. Старый
@@ -516,9 +536,9 @@ BUILD SUCCESSFUL in 10s
   использует NeoForge.
 - **Не покрыто:** режим `Luminance` у `Fullbright` с Sodium (пересвечивает только
   ванильные меши; `Gamma` работает всегда), а также прозрачность Xray (см. выше).
-- Валидатор: **183 миксина, 1163 проверки, 0 проблем** (миксин с не-MC целью
-  пропускается с пометкой `skip non-mc target`). jar 3 504 981 байт,
-  SHA256 `B12B05BC…`.
+- Валидатор: **183 миксина, 1161 проверка, 0 проблем** (миксин с не-MC целью
+  пропускается с пометкой `skip non-mc target`). jar 3 508 138 байт,
+  SHA256 `9A66D8B8…`.
 
 ---
 

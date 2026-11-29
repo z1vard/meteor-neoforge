@@ -23,11 +23,16 @@ What is in the port:
 - The two Fabric ASM transformers were replaced with regular mixins
   (`GameRendererMixin` for FOV/Zoom, `CompressionDecoderMixin` for AntiPacketKick).
 
+A list of the runtime bugs found and fixed during the port is in [CHANGELOG.md](CHANGELOG.md).
+
 Verified in game (manually, by launching the built jar):
 
 - client startup, world join, config loading/saving, GUI and HUD rendering;
-- **Zoom**, **Xray** (blocks and fluids), **KillAura**, **CrystalAura**,
-  **Bed Aura** (placing and detonating beds), chat feedback when toggling modules.
+- **Zoom**, **Xray** (blocks and fluids, with and without Sodium), **KillAura**,
+  **CrystalAura**, **Bed Aura** (placing and detonating beds), chat feedback when
+  toggling modules;
+- **Tracers**, **Chams** and **ESP**, both without and with Sodium + Iris and an
+  active shader pack.
 
 Not verified / not working:
 
@@ -46,9 +51,11 @@ Not verified / not working:
   Sodium is loaded. With Sodium installed, hidden blocks are removed from the mesh instead
   of being drawn with the configured opacity, so the `opacity` setting has no effect and a
   warning is shown in the Xray settings. Meteor's post-process shaders (Chams, ESP outline,
-  storage outline) are disabled while an Iris shader pack is active or while Iris renders
-  the shadow pass, because they would otherwise render into Iris' framebuffers and break the
-  shader pipeline. Lithium, Indigo and ViaFabricPlus mixins were not ported. `Fullbright`'s
+  storage outline) work with Iris shader packs: the entity silhouette is rendered during the
+  level pass and the screen-space quad is drawn after Iris composites the level into the main
+  render target, so it is not erased by the shader pack's final pass. The passes are still
+  skipped while Iris renders the shadow map, so it is not polluted. Lithium, Indigo and
+  ViaFabricPlus mixins were not ported. `Fullbright`'s
   `Luminance` mode only re-lights vanilla chunk meshes, so with Sodium use the default `Gamma`
   mode instead.
 - Most modules were **not individually tested**. They compile and are registered, but only
